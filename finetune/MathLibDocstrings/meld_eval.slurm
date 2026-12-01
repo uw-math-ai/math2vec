@@ -29,8 +29,19 @@
 set -euo pipefail
 
 cd /gpfs/scrubbed/$USER/mathlib-ft
+
+# sbatch exports the submitting shell's environment, so if conda was active when
+# you ran sbatch, CONDA_PREFIX arrives set and Lmod refuses the module with
+# "Conda is already active" -- which set -e turns into an instant job failure.
+# Clear it so the job always starts from a clean conda state.
+if [ -n "${CONDA_PREFIX:-}" ]; then
+  echo "conda was active in the submitting shell; clearing it for a clean load"
+  unset CONDA_PREFIX CONDA_DEFAULT_ENV CONDA_SHLVL CONDA_PROMPT_MODIFIER CONDA_EXE
+  unset CONDA_PYTHON_EXE _CE_CONDA _CE_M
+fi
 module load conda/Miniforge3-25.3.1-3
 set +u; conda activate /gpfs/scrubbed/$USER/conda-envs/mathlib-ft; set -u
+echo "python: $(command -v python)"
 
 export HF_HOME=/gpfs/scrubbed/$USER/hf_cache
 export HF_DATASETS_CACHE=$HF_HOME/datasets
