@@ -926,7 +926,13 @@ def main() -> None:
     ap.add_argument("--checkpoint_dir", type=str, default="checkpoints/ckpt_multiview")
     ap.add_argument("--checkpoint_save_steps", type=int, default=2000)
 
+    ap.add_argument("--disable_cudnn_sdp", action="store_true",
+                    help="Exclude cuDNN from GPU attention backend selection.")
     args = ap.parse_args()
+    if args.disable_cudnn_sdp:
+        import torch
+        torch.backends.cuda.enable_cudnn_sdp(False)
+        print("cuDNN SDPA disabled for this run")
 
     os.makedirs(args.output_dir, exist_ok=True)
     os.makedirs(args.checkpoint_dir, exist_ok=True)
