@@ -45,9 +45,13 @@ mkdir -p "$TMPDIR" logs results/meld
 # Three rows: the control, the recipe-matched base-only arm, and the +docstrings
 # arm. The base-only arm (486428) is the ONLY fair comparison for the +docstrings
 # arm (486429) -- same recipe, same seed, same dev split, one dataset apart.
+#
+# NOTE the checkpoint is mv3_qwen8b_a1_ep2, not ..._docstrings_ep2: the runs were
+# submitted under the old A1 name, BEFORE the A1 -> MathLibDocstrings rename, so
+# the directory on scratch still carries it. Do not "correct" this path.
 MODELS=${MODELS:-"stock_qwen8b=Qwen/Qwen3-Embedding-8B \
 paper=checkpoints/mv3_qwen8b_paper_ep2 \
-docstrings=checkpoints/mv3_qwen8b_docstrings_ep2"}
+docstrings=checkpoints/mv3_qwen8b_a1_ep2"}
 
 MELD_DIR=${MELD_DIR:-data/meld}
 OUT_DIR=${OUT_DIR:-results/meld}

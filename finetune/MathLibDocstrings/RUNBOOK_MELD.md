@@ -16,7 +16,7 @@ substitute is your NetID in step 0.
 |---|---|---|
 | control | stock `Qwen/Qwen3-Embedding-8B` | off-the-shelf starting point |
 | original | `mv3_qwen8b_paper_ep2` (job 486428) | FrenzyMath only — **the fair comparison** |
-| + MathLibDocstrings | `mv3_qwen8b_docstrings_ep2` (job 486429) | FrenzyMath + MathLibDocstrings |
+| + MathLibDocstrings | `mv3_qwen8b_a1_ep2` (job 486429) | FrenzyMath + MathLibDocstrings |
 
 The base-only arm is the right baseline because it shares the +docstrings arm's
 exact recipe, seed and dev split — the two differ by one dataset and nothing
@@ -75,7 +75,7 @@ cp repo/finetune/MathLibDocstrings/meld_eval.slurm . && \
 mkdir -p logs data/meld results/meld && \
 echo "repo at $(git -C repo rev-parse --short HEAD) on $(git -C repo rev-parse --abbrev-ref HEAD)" && \
 echo "=== CHECKPOINTS ===" && \
-for c in checkpoints/mv3_qwen8b_paper_ep2 checkpoints/mv3_qwen8b_docstrings_ep2; do
+for c in checkpoints/mv3_qwen8b_paper_ep2 checkpoints/mv3_qwen8b_a1_ep2; do
   if [ -f "$c/config.json" ]; then
     echo "OK   $c  ($(du -sh "$c" | cut -f1))"
   else
@@ -83,7 +83,7 @@ for c in checkpoints/mv3_qwen8b_paper_ep2 checkpoints/mv3_qwen8b_docstrings_ep2;
   fi
 done && \
 if [ -f checkpoints/mv3_qwen8b_paper_ep2/config.json ] && \
-   [ -f checkpoints/mv3_qwen8b_docstrings_ep2/config.json ]; then
+   [ -f checkpoints/mv3_qwen8b_a1_ep2/config.json ]; then
   echo "BOTH CHECKPOINTS PRESENT"
 else
   echo "AT LEAST ONE CHECKPOINT IS GONE -- see 'If a checkpoint is missing' below"
@@ -177,7 +177,7 @@ sbatch --export=ALL,MODELS="stock_qwen8b=Qwen/Qwen3-Embedding-8B" meld_eval.slur
 # add the released model as a fourth row (different recipe -- read as a curiosity)
 sbatch --export=ALL,MODELS="stock_qwen8b=Qwen/Qwen3-Embedding-8B \
 paper=checkpoints/mv3_qwen8b_paper_ep2 \
-docstrings=checkpoints/mv3_qwen8b_docstrings_ep2 \
+docstrings=checkpoints/mv3_qwen8b_a1_ep2 \
 released=uw-math-ai/Math2Vec-Embedding-8B" meld_eval.slurm
 
 # stop truncating at the training length (MELD statements are long LaTeX)

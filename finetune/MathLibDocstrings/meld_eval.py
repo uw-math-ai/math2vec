@@ -45,7 +45,7 @@ NEEDS A GPU -- run via meld_eval.slurm.
 
     python meld_eval.py \
       --models paper=checkpoints/mv3_qwen8b_paper_ep2 \
-               docstrings=checkpoints/mv3_qwen8b_docstrings_ep2 \
+               docstrings=checkpoints/mv3_qwen8b_a1_ep2 \
       --meld_pairs data/meld/adversarial_theorem_pairs_2.json \
       --meld_distractors data/meld/distractors_all.json \
       --out_dir results/meld
