@@ -226,6 +226,34 @@ class TestCertifiedClass:
             cert = self.certify.certificate("A", "V", True, 1, 1)
         assert cert["forward"] and not cert["backward"]
 
+    def test_skipped_perturbations_never_reach_lean(self) -> None:
+        def row(pert: str, variant: str) -> dict:
+            return {"source_id": "a", "original_type_str": "ANCHOR", "perturbation": pert,
+                    "status": "applied", "variant": variant}
+
+        calls = []
+
+        def fake_proves(statement, intro, heartbeats, timeout):
+            calls.append(statement)
+            return False
+
+        rows = [row("converse", "SKIPME"), row("negate", "KEEPME")]
+        with mock.patch.object(self.certify, "_proves", fake_proves):
+            out = self.certify.certify_anchor(rows, 1, 1, frozenset({"converse"}))
+        assert calls and not any("SKIPME" in s for s in calls)
+        assert out[0]["certify_skipped"] and out[0]["certified_class"] == "unverified"
+        assert out[0]["label_class"] == "graded"  # keeps its structural class
+        assert "certify_skipped" not in out[1]
+
+        calls.clear()
+        with mock.patch.object(self.certify, "_proves", fake_proves):
+            self.certify.certify_anchor([row("converse", "SKIPME")], 1, 1, frozenset({"converse"}))
+        assert calls == []  # nothing to prove, so not even the anchor is checked
+
+    def test_low_yield_skips_no_positive(self) -> None:
+        from wiggle.registry import SEMANTIC_CLASSES
+        assert all(SEMANTIC_CLASSES[p] != "equivalent" for p in self.certify.LOW_YIELD)
+
 
 def test_pairwise_counts_equivalent_beating_each_negative_class() -> None:
     mteb_eval = _load("mteb_perturbation_eval")

@@ -41,6 +41,11 @@ Every row of ``results.jsonl`` is written to ``certified.jsonl`` with a
 a structurally equivalent perturbation with certified-contradictory variants
 is a bug in that perturbation.
 
+Perturbations in ``--skip`` (default ``LOW_YIELD``) are not sent to Lean at
+all: automation almost never certifies them, so trying costs the most and
+changes the fewest labels. Their variants are recorded as ``unverified`` with
+``certify_skipped`` set, which keeps their structural class as the label.
+
 Usage::
 
     python pipeline/certify_labels.py --run data/blueprint-review --num-workers 32
@@ -82,6 +87,12 @@ AUTOMATION = f"""first
     | tauto"""
 
 GOALS = ("forward", "backward", "contradiction", "variant_alone")
+
+# Perturbations over 85% unverified in the first 6,724 certified Mathlib anchors
+# (data/mathlib-20k, 45k variants). Together they took 28% of certify time.
+#   inverse 94%, flip_bound 95%, arith_op_swap 93%, converse 89%, tc_weaken_conc 87%
+# None is structurally equivalent, so skipping never drops a positive.
+LOW_YIELD = ("inverse", "flip_bound", "arith_op_swap", "converse", "tc_weaken_conc")
 CERTIFIED_CLASSES = ("equivalent", "entailed", "stronger", "contradictory", "unverified")
 
 
@@ -153,17 +164,24 @@ def label_class(structural: str, certified: str) -> str:
     return "graded" if certified == "stronger" else certified
 
 
-def certify_anchor(rows: list[dict[str, Any]], heartbeats: int, timeout: int) -> list[dict[str, Any]]:
+def certify_anchor(rows: list[dict[str, Any]], heartbeats: int, timeout: int,
+                   skip: frozenset[str] = frozenset()) -> list[dict[str, Any]]:
     anchor = rows[0]["original_type_str"]
-    applied = [r for r in rows if r.get("status") == "applied" and r.get("variant")]
-    anchor_easy = bool(applied) and _proves(anchor, "have h := True.intro", heartbeats, timeout)
+    to_prove = [r for r in rows if r.get("status") == "applied" and r.get("variant")
+                and r["perturbation"] not in skip]
+    anchor_easy = bool(to_prove) and _proves(anchor, "have h := True.intro", heartbeats, timeout)
     out = []
     for r in rows:
         r = dict(r)
         if r.get("status") == "applied" and r.get("variant"):
             started = time.time()
-            cert = certificate(anchor, r["variant"], anchor_easy, heartbeats, timeout)
             structural = SEMANTIC_CLASSES.get(r["perturbation"], "graded")
+            if r["perturbation"] in skip:
+                cert = dict.fromkeys(("contradiction", "forward", "backward", "variant_alone"), False)
+                cert["anchor_alone"] = anchor_easy
+                r["certify_skipped"] = True
+            else:
+                cert = certificate(anchor, r["variant"], anchor_easy, heartbeats, timeout)
             r["structural_class"] = structural
             r["certificate"] = cert
             r["certified_class"] = certified_class(cert)
@@ -195,8 +213,12 @@ def write_summary(rows: list[dict[str, Any]], path: Path) -> None:
             + f" | {sum(c.values())} |"
         )
     labels = Counter(r["label_class"] for r in rows if "label_class" in r)
+    skipped = Counter(r["perturbation"] for r in rows if r.get("certify_skipped"))
     lines += ["", "Final labels used by the eval: "
               + ", ".join(f"{k} {v}" for k, v in sorted(labels.items())), ""]
+    if skipped:
+        lines += ["Not sent to Lean (--skip), counted as unverified above: "
+                  + ", ".join(f"{k} {v}" for k, v in sorted(skipped.items())), ""]
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
@@ -208,7 +230,10 @@ def main() -> int:
     ap.add_argument("--num-workers", type=int, default=4)
     ap.add_argument("--heartbeats", type=int, default=100000,
                     help="maxHeartbeats per proof attempt (Lean's default is 200000)")
-    ap.add_argument("--timeout", type=int, default=60, help="wall-clock seconds per Lean call")
+    ap.add_argument("--timeout", type=int, default=40, help="wall-clock seconds per Lean call")
+    ap.add_argument("--skip", nargs="*", default=list(LOW_YIELD), metavar="PERTURBATION",
+                    help="perturbations not sent to Lean; they keep their structural label "
+                         f"(default: {' '.join(LOW_YIELD)}; pass --skip alone to certify all)")
     ap.add_argument("--limit", type=int, help="only the first N anchors")
     ap.add_argument("--resume", action="store_true",
                     help="keep anchors already in certified.jsonl")
@@ -235,13 +260,15 @@ def main() -> int:
     else:
         out_path.write_text("", encoding="utf-8")
     todo = [a for a in anchor_ids if a not in done]
+    skip = frozenset(args.skip)
     print(f"{len(anchor_ids)} anchors, {len(done)} already certified, "
-          f"{len(todo)} to go, {args.num_workers} worker(s)", flush=True)
+          f"{len(todo)} to go, {args.num_workers} worker(s), timeout {args.timeout}s", flush=True)
+    print(f"not sent to Lean: {' '.join(sorted(skip)) or 'none'}", flush=True)
 
     started = time.time()
     pool = ProcessPoolExecutor(max_workers=max(1, args.num_workers))
     with out_path.open("a", encoding="utf-8") as fh:
-        pending = {pool.submit(certify_anchor, by_anchor[a], args.heartbeats, args.timeout): a
+        pending = {pool.submit(certify_anchor, by_anchor[a], args.heartbeats, args.timeout, skip): a
                    for a in todo}
         while pending:
             timeout = None if args.deadline_epoch is None else max(0.0, args.deadline_epoch - time.time())
