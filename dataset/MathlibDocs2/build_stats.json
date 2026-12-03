@@ -1,0 +1,56 @@
+{
+  "guard_mathlibqr_targets": 200,
+  "guard_blueprint_eval_decls": 3701,
+  "a1_rows": 18747,
+  "declarations_indexed": 179066,
+  "defs_raw": 30911,
+  "defs_kept": 25459,
+  "defs_dropped_by_reason": {
+    "docstring under 40 chars": 2090,
+    "tactic/meta/programming module": 2076,
+    "implementation/proof note": 789,
+    "private": 188,
+    "eval guard (MathlibQR/blueprint)": 144,
+    "deprecated": 79,
+    "metaprogramming signature": 41,
+    "cross-reference/note/TODO": 23,
+    "malformed signature": 18,
+    "duplicate concept_id": 4
+  },
+  "bullets_raw": 7828,
+  "bullets_kept": 4433,
+  "bullets_dropped_by_reason": {
+    "name not resolved (notation or ambiguous)": 990,
+    "near-copy of the target's own docstring": 891,
+    "description too short": 638,
+    "no leading backticked name": 486,
+    "needs context (refers to another bullet or result)": 121,
+    "eval guard (MathlibQR/blueprint)": 85,
+    "truncated description": 75,
+    "note/TODO": 68,
+    "tactic/meta/programming module": 23,
+    "duplicate bullet": 13,
+    "names several declarations": 3,
+    "malformed target signature": 2
+  },
+  "bullets_kept_by_target_kind": {
+    "definition": 2769,
+    "theorem": 1664
+  },
+  "bullets_on_a1_theorems": 774,
+  "bullets_on_kept_defs": 2594,
+  "extra_arm1_a1_defs_summaries.jsonl": {
+    "records": 45267,
+    "a1_records": 18747,
+    "new_records_vs_a1": 26520,
+    "english_views_total": 48639,
+    "english_views_added_vs_a1": 29892
+  },
+  "extra_arm2_a1_summaries.jsonl": {
+    "records": 22381,
+    "a1_records": 18747,
+    "new_records_vs_a1": 3634,
+    "english_views_total": 23180,
+    "english_views_added_vs_a1": 4433
+  }
+}
