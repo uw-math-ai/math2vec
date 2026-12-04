@@ -902,6 +902,10 @@ def main() -> None:
     ap.add_argument("--hn_from_extra_only", action="store_true",
                     help="Build the hard-negative loader only from --extra_train_jsonl concepts "
                          "(base Mathlib concepts stay hard-negative-free, as in the paper recipe).")
+    ap.add_argument("--train_extra_only", action="store_true",
+                    help="Train only on --extra_train_jsonl: concepts without enough hard negatives "
+                         "go to the base loader, the rest to the hard-negative loader. "
+                         "--local_jsonl still provides the dev set and eval corpus.")
     ap.add_argument("--hard_neg_batch_size", type=int, default=16)
     ap.add_argument("--n_hard_negs", type=int, default=3)
 
@@ -963,11 +967,17 @@ def main() -> None:
                               local_jsonl=args.extra_train_jsonl)
         extra_new, extra_stats = add_extra_train_records(train_records, dev_records, extra)
         print("[extra] " + ", ".join(f"{k}={v}" for k, v in extra_stats.items()))
-    fit_records = train_records + extra_new
-    print(f"Concepts used for training: {len(fit_records)} "
-          f"(base train {len(train_records)} + extra {len(extra_new)})")
+    if args.train_extra_only:
+        if not extra_new:
+            raise ValueError("--train_extra_only needs a non-empty --extra_train_jsonl")
+        fit_records = [r for r in extra_new if len(r.nl_hard_negs) < args.n_hard_negs]
+        print(f"Concepts used for training: extra only, {len(fit_records)} in the base loader")
+    else:
+        fit_records = train_records + extra_new
+        print(f"Concepts used for training: {len(fit_records)} "
+              f"(base train {len(train_records)} + extra {len(extra_new)})")
 
-    hn_pool = extra_new if args.hn_from_extra_only else train_records
+    hn_pool = extra_new if (args.hn_from_extra_only or args.train_extra_only) else train_records
     train_records_with_hn = [r for r in hn_pool if len(r.nl_hard_negs) >= args.n_hard_negs]
     print(f"Train concepts with >= {args.n_hard_negs} NL hard negatives: {len(train_records_with_hn)}")
 
