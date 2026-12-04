@@ -6,6 +6,11 @@ already on disk. Copy-paste into a fresh terminal ssh'd into Tillicum.
 `$USER` resolves to your NetID on the cluster, so there is **nothing to edit** —
 no placeholder to fill in.
 
+> **This run is complete** (2026-12-03, jobs `558955` / `558956`). The results
+> and what they mean are in `experiments/MathlibDocs2/README.md`; the
+> operational overview, the files table and the known wrinkles are in
+> `README.md` next to this file. Follow the steps below only to reproduce it.
+
 **Copy-paste note.** Every block below is plain one-command-per-line, no loops
 and no `$( )`, because copying rendered markdown mangles quotes (that is what
 broke step 1 of the MELD runbook). Paste a whole block at a time; each line runs
