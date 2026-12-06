@@ -55,5 +55,5 @@ if [ "${1:-}" = "--submit" ]; then
   fi
   unset CONDA_PREFIX CONDA_DEFAULT_ENV CONDA_SHLVL CONDA_PROMPT_MODIFIER CONDA_EXE CONDA_PYTHON_EXE _CE_CONDA _CE_M
   mkdir -p results/meld_docsonly
-  sbatch --export="ALL,MODELS=$MODELS,OUT_DIR=results/meld_docsonly" repo/finetune/MathLibDocstrings/meld_eval.slurm
+  sbatch --export="ALL,MODELS=$MODELS,OUT_DIR=results/meld_docsonly" meld_eval.slurm   # staged copy, as on Dec 1 / Dec 3
 fi

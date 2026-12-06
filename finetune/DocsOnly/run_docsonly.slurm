@@ -7,9 +7,11 @@
 #      module load (the guard meld_eval.slurm already has; run.slurm does not).
 # Same account, QOS, GPU, env, offline caches, output paths and recipe.
 #
+# Staged into the workspace root with the trainer copy (RUNBOOK step 1), as
+# run.slurm and the trainer were for A1 and MathlibDocs2, then from there:
 #   sbatch -J mv3_qwen8b_docsonly_ep2 \
 #     --export=ALL,RUN=mv3_qwen8b_docsonly_ep2,EXTRA=data/extra_arm1_a1_defs_summaries.jsonl \
-#     repo/finetune/DocsOnly/run_docsonly.slurm
+#     run_docsonly.slurm
 #
 # EXTRA is required: without it there is nothing to train on.
 # Estimate: ~4.6 GPU-h docs-only, ~3.9 GPU-h A1-only (see RUNBOOK.md, Cost).
@@ -49,13 +51,14 @@ DATA=${DATA:-data/MathlibViews.jsonl}
 EXTRA=${EXTRA:-}
 RUN=${RUN:-mv3_qwen8b_docsonly_ep2}
 MODEL=${MODEL:-Qwen/Qwen3-Embedding-8B}
-TRAINER=repo/finetune/DocsOnly/train_qwen_mnrl_multiview_v3_tg_docsonly.py
+TRAINER=train_qwen_mnrl_multiview_v3_tg_docsonly.py   # staged copy, checked against repo/ by preflight.sh
 if [ -z "$EXTRA" ]; then echo "FATAL: EXTRA is required for a docs-only run" >&2; exit 1; fi
 EXTRA_ARGS=(--extra_train_jsonl "$EXTRA" --drop_base_train)
 
 echo "=== node $(hostname) | job $SLURM_JOB_ID | $(date) ==="
 echo "DATA=$DATA EXTRA=${EXTRA:-none} RUN=$RUN MODEL=$MODEL"
 echo "TRAINER=$TRAINER (repo $(git -C repo rev-parse --short HEAD))"
+if ! cmp -s "$TRAINER" repo/finetune/DocsOnly/$TRAINER; then echo "FATAL: staged $TRAINER differs from repo copy; re-run RUNBOOK step 1" >&2; exit 1; fi
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 
 # Paper recipe: batch 16, max len 128, 2 epochs, 700 warmup steps, constant LR.

@@ -60,7 +60,9 @@ ssh YOUR_NETID@tillicum.hyak.uw.edu
 
 ## Step 1 — Workspace, branch, data
 
-Gets the branch and makes sure the three data files are in `data/`.
+Gets the branch, stages the slurm files and the trainer copy into the
+workspace root (as A1 and MathlibDocs2 did), and makes sure the three data
+files are in `data/`.
 Success: `docsonly-experiment` in the log line and three files listed. The
 checksums are checked in step 3.
 
@@ -71,6 +73,10 @@ git -C repo checkout docsonly-experiment
 git -C repo pull --ff-only
 git -C repo log --oneline -1
 cp -n repo/dataset/MathlibDocs2/extra_arm1_a1_defs_summaries.jsonl data/
+cp repo/finetune/DocsOnly/run_docsonly.slurm .
+cp repo/finetune/DocsOnly/train_qwen_mnrl_multiview_v3_tg_docsonly.py .
+cp repo/finetune/MathLibDocstrings/meld_eval.slurm .
+cp repo/finetune/MathlibDocs2/docs2_docstring_eval.slurm .
 ls -la data/MathlibViews.jsonl data/MathLibDocstrings_v4.19.0.jsonl data/extra_arm1_a1_defs_summaries.jsonl
 sha256sum data/extra_arm1_a1_defs_summaries.jsonl data/MathLibDocstrings_v4.19.0.jsonl
 ```
@@ -121,6 +127,7 @@ The last line must read `PRE-FLIGHT: PASS`. Each check and its stop rule:
 
 | Check | Pass | Stop rule |
 |---|---|---|
+| 0. staged files | trainer copy, `run_docsonly.slurm`, `meld_eval.slurm`, `docs2_docstring_eval.slurm` in the workspace root are byte-identical to `repo/` | **STOP**: re-run step 1's `cp` lines |
 | 1. sha256 | Arm 1 file `83fe5e35…`, A1 `da823e14…` | **STOP** on mismatch: re-copy from `repo/` |
 | 2. `validate_extra.py` | `RESULT: PASS` for both files | **STOP** otherwise |
 | 3. `--build_only`, docs-only | `[identity] concepts_total=133621 train=118334 dev=15287 n_dev_used=15287 corpus_size=133621`, `[extra] extra_in=45267, … merged_into_train=13604, … new_train_only=27149` (4,514 dropped), `[docsonly] train_concepts=40753 train_pairs=40753 base_anchor_strings_in_train=0 dropped_base_only_concepts=104730` | **STOP** on any difference: the split or the data is not what Arm 1 saw |
@@ -143,8 +150,8 @@ commented-out line; to run it, paste that line without the `#`.
 ```
 cd /gpfs/scrubbed/$USER/mathlib-ft
 unset $(compgen -v CONDA_) _CE_CONDA _CE_M
-sbatch -J mv3_qwen8b_docsonly_ep2 --export=ALL,RUN=mv3_qwen8b_docsonly_ep2,EXTRA=data/extra_arm1_a1_defs_summaries.jsonl repo/finetune/DocsOnly/run_docsonly.slurm
-# sbatch -J mv3_qwen8b_a1only_ep2 --export=ALL,RUN=mv3_qwen8b_a1only_ep2,EXTRA=data/MathLibDocstrings_v4.19.0.jsonl repo/finetune/DocsOnly/run_docsonly.slurm
+sbatch -J mv3_qwen8b_docsonly_ep2 --export=ALL,RUN=mv3_qwen8b_docsonly_ep2,EXTRA=data/extra_arm1_a1_defs_summaries.jsonl run_docsonly.slurm
+# sbatch -J mv3_qwen8b_a1only_ep2 --export=ALL,RUN=mv3_qwen8b_a1only_ep2,EXTRA=data/MathLibDocstrings_v4.19.0.jsonl run_docsonly.slurm
 squeue -u $USER
 ```
 
@@ -240,8 +247,8 @@ first.
 cd /gpfs/scrubbed/$USER/mathlib-ft
 unset $(compgen -v CONDA_) _CE_CONDA _CE_M
 bash repo/finetune/DocsOnly/meld_models.sh --submit
-sbatch --export=ALL,MODELS=checkpoints/mv3_qwen8b_docsonly_ep2,OUT=docstring_eval_docsonly.json repo/finetune/MathlibDocs2/docs2_docstring_eval.slurm
-# sbatch --export=ALL,MODELS="checkpoints/mv3_qwen8b_docsonly_ep2 checkpoints/mv3_qwen8b_a1only_ep2",OUT=docstring_eval_docsonly.json repo/finetune/MathlibDocs2/docs2_docstring_eval.slurm
+sbatch --export=ALL,MODELS=checkpoints/mv3_qwen8b_docsonly_ep2,OUT=docstring_eval_docsonly.json docs2_docstring_eval.slurm
+# sbatch --export=ALL,MODELS="checkpoints/mv3_qwen8b_docsonly_ep2 checkpoints/mv3_qwen8b_a1only_ep2",OUT=docstring_eval_docsonly.json docs2_docstring_eval.slurm
 squeue -u $USER
 ```
 
@@ -280,7 +287,8 @@ mkdir -p /gpfs/projects/mathai/math2vec/experiments/$USER/DocsOnly
 cp -v logs/preflight_docsonly.log logs/collect_docsonly.log logs/buildonly_docsonly.log logs/buildonly_a1only.log /gpfs/projects/mathai/math2vec/experiments/$USER/DocsOnly/
 cp -v logs/mv3_qwen8b_docsonly_ep2_*.out /gpfs/projects/mathai/math2vec/experiments/$USER/DocsOnly/
 cp -v checkpoints/mv3_qwen8b_docsonly_ep2/metrics.json /gpfs/projects/mathai/math2vec/experiments/$USER/DocsOnly/metrics_docsonly.json
-cp -rv results/meld_docsonly /gpfs/projects/mathai/math2vec/experiments/$USER/DocsOnly/
+mkdir -p /gpfs/projects/mathai/math2vec/experiments/$USER/DocsOnly/meld
+cp -v results/meld_docsonly/*.json /gpfs/projects/mathai/math2vec/experiments/$USER/DocsOnly/meld/
 cp -v docstring_eval_docsonly.json /gpfs/projects/mathai/math2vec/experiments/$USER/DocsOnly/
 grep -h -E '^\[(extra|docsonly)\]' logs/mv3_qwen8b_docsonly_ep2_*.out > /gpfs/projects/mathai/math2vec/experiments/$USER/DocsOnly/extra_docsonly_lines.txt
 ls -la /gpfs/projects/mathai/math2vec/experiments/$USER/DocsOnly

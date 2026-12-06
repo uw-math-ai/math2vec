@@ -19,7 +19,7 @@ set -uo pipefail
 WORK=/gpfs/scrubbed/$USER/mathlib-ft
 cd "$WORK" || { echo "FATAL: no $WORK"; exit 2; }
 D=repo/finetune/DocsOnly
-TRAINER=$D/train_qwen_mnrl_multiview_v3_tg_docsonly.py
+TRAINER=train_qwen_mnrl_multiview_v3_tg_docsonly.py   # the staged copy run_docsonly.slurm runs
 ARM1=data/extra_arm1_a1_defs_summaries.jsonl
 A1=data/MathLibDocstrings_v4.19.0.jsonl
 ARM1_SHA=83fe5e35e7ac65db351fac8584e0d73962825ed63c14eb27591a730fd632c4c5
@@ -41,6 +41,15 @@ set +u; conda activate /gpfs/scrubbed/$USER/conda-envs/mathlib-ft; set -u
 export HF_HOME=/gpfs/scrubbed/$USER/hf_cache
 export TMPDIR=/gpfs/scrubbed/$USER/tmp
 mkdir -p "$TMPDIR" logs
+
+echo; echo "#### 0. STAGED FILES (workspace root) == repo copies"
+for f in "$TRAINER" run_docsonly.slurm; do
+  if cmp -s "$f" "$D/$f"; then ok "$f matches $D/$f"; else stop "$f missing or differs from $D/$f (re-run RUNBOOK step 1)"; fi
+done
+for f in meld_eval.slurm:repo/finetune/MathLibDocstrings docs2_docstring_eval.slurm:repo/finetune/MathlibDocs2; do
+  n=${f%%:*}; src=${f##*:}
+  if cmp -s "$n" "$src/$n"; then ok "$n matches $src/$n"; else stop "$n missing or differs from $src/$n (re-run RUNBOOK step 1)"; fi
+done
 
 echo; echo "#### 1. CHECKSUMS"
 for pair in "$ARM1 $ARM1_SHA" "$A1 $A1_SHA"; do
