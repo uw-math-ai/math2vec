@@ -24,13 +24,25 @@ Two objectives, both CachedMultipleNegativesRankingLoss:
     task), so the model keeps its retrieval ability while it learns the finer
     distinctions. Split by Lean module; only the train side is used here.
 
-Evaluation, before and after training:
+  --plain_query_frac F: with --wrap_query, a fraction F of anchors (and of
+    retention queries) are encoded without the instruction. Training only ever
+    with the instruction teaches an instruction-conditioned behaviour: plain
+    statement-to-statement similarity got *worse* than the base model's in the
+    mathlib_partial run, and the benchmark (benchmarking/src/main.py) and any
+    dedup or clustering use plain embeddings on both sides.
+
+Evaluation, before and after training, with the instruction on the query and
+without it (key suffix ``_plain``):
 
   * perturbation dev set (held-out projects): for each anchor, rank its
     equivalent variants against its hard negatives -- MRR, P@1, and how often
-    an equivalent beats a negative, overall and per negative class;
+    an equivalent beats a negative, overall, per negative class, and per
+    perturbation on each side (which is how a held-out perturbation is read);
   * NL -> Lean retrieval on the retention dev modules (Recall@1/5/10, MRR@10),
-    to check that nothing was lost.
+    to check that nothing was lost;
+  * --pairs_csv: informal/formal pairing on the expert-review sheet (research
+    projects, not Mathlib): how often each informal statement's nearest formal
+    statement is its own pair, the benchmark's "Percent Correct Pairs".
 
 Run:
     python train_perturbation_mnrl.py \\
@@ -46,6 +58,7 @@ Run:
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
 import random
@@ -90,10 +103,12 @@ class PerturbationDataset(Dataset):
     repeated negative only weighs that negative twice in the softmax.
     """
 
-    def __init__(self, records: List[Dict[str, Any]], n_hn: int, wrap_q: bool):
+    def __init__(self, records: List[Dict[str, Any]], n_hn: int, wrap_q: bool,
+                 plain_frac: float = 0.0):
         self.records = records
         self.n_hn = n_hn
         self.wrap_q = wrap_q
+        self.plain_frac = plain_frac
 
     def __len__(self) -> int:
         return len(self.records)
@@ -101,7 +116,7 @@ class PerturbationDataset(Dataset):
     def __getitem__(self, idx: int) -> InputExample:
         r = self.records[idx]
         anchor = r["anchor"]
-        if self.wrap_q:
+        if self.wrap_q and random.random() >= self.plain_frac:
             anchor = wrap_query(anchor, PERTURBATION_INSTRUCTION)
         positive = random.choice(r["positives"])["text"]
         negs = [n["text"] for n in r["negatives"]]
@@ -129,27 +144,42 @@ def eval_perturbations(model, records: List[Dict[str, Any]], wrap_q: bool,
     rr, p1, pos_cos, neg_cos = [], [], [], []
     wins: Dict[str, float] = defaultdict(float)
     pairs: Dict[str, int] = defaultdict(int)
+    # The same win counts, keyed by the perturbation on each side: a held-out
+    # perturbation shows up here as a row the model never trained on.
+    pos_wins: Dict[str, float] = defaultdict(float)
+    pos_pairs: Dict[str, int] = defaultdict(int)
+    neg_wins: Dict[str, float] = defaultdict(float)
+    neg_pairs: Dict[str, int] = defaultdict(int)
     for qi, r in enumerate(records):
-        pos = [float(d_emb[index[c["text"]]] @ q_emb[qi]) for c in r["positives"]]
-        neg = [(float(d_emb[index[c["text"]]] @ q_emb[qi]), c["class"]) for c in r["negatives"]]
-        ranked = sorted([(s, 1) for s in pos] + [(s, 0) for s, _ in neg], key=lambda x: -x[0])
+        pos = [(float(d_emb[index[c["text"]]] @ q_emb[qi]), c["perturbation"]) for c in r["positives"]]
+        neg = [(float(d_emb[index[c["text"]]] @ q_emb[qi]), c["class"], c["perturbation"])
+               for c in r["negatives"]]
+        ranked = sorted([(s, 1) for s, _ in pos] + [(s, 0) for s, _, _ in neg], key=lambda x: -x[0])
         first = next(i for i, (_, lab) in enumerate(ranked) if lab)
         rr.append(1.0 / (first + 1))
         p1.append(float(ranked[0][1]))
-        pos_cos += pos
-        neg_cos += [s for s, _ in neg]
-        for p in pos:
-            for s, cls in neg:
+        pos_cos += [s for s, _ in pos]
+        neg_cos += [s for s, _, _ in neg]
+        for p, ppert in pos:
+            for s, cls, npert in neg:
                 w = 1.0 if p > s else 0.5 if p == s else 0.0
-                wins[cls] += w
-                pairs[cls] += 1
-                wins["all"] += w
-                pairs["all"] += 1
+                for key in (cls, "all"):
+                    wins[key] += w
+                    pairs[key] += 1
+                pos_wins[ppert] += w
+                pos_pairs[ppert] += 1
+                neg_wins[npert] += w
+                neg_pairs[npert] += 1
     return {
         "anchors": len(records),
         "mrr": float(np.mean(rr)),
         "p_at_1": float(np.mean(p1)),
         "equivalent_beats_negative": {c: wins[c] / pairs[c] for c in sorted(pairs)},
+        "by_positive_perturbation": {p: {"beats_negative": pos_wins[p] / pos_pairs[p], "pairs": pos_pairs[p]}
+                                     for p in sorted(pos_pairs)},
+        "by_negative_perturbation": {p: {"beaten_by_equivalent": neg_wins[p] / neg_pairs[p],
+                                         "pairs": neg_pairs[p]}
+                                     for p in sorted(neg_pairs)},
         "mean_cos_equivalent": float(np.mean(pos_cos)),
         "mean_cos_negative": float(np.mean(neg_cos)),
     }
@@ -161,6 +191,53 @@ def print_perturbation_metrics(tag: str, m: Dict[str, Any]) -> None:
           f"cos(equiv)={m['mean_cos_equivalent']:.4f} cos(neg)={m['mean_cos_negative']:.4f}")
     for cls, v in m["equivalent_beats_negative"].items():
         print(f"    equivalent > {cls:<14} {v:.4f}")
+    for p, v in m["by_positive_perturbation"].items():
+        print(f"    positive {p:<26} beats negatives {v['beats_negative']:.4f} ({v['pairs']} pairs)")
+    for p, v in m["by_negative_perturbation"].items():
+        print(f"    negative {p:<26} beaten by equivalents {v['beaten_by_equivalent']:.4f} ({v['pairs']} pairs)")
+
+
+def load_pairs_csv(path: str) -> List[Dict[str, str]]:
+    """Informal/formal pairs from the expert-review sheet.
+
+    Each row holds two sides, columns 3-8 and 9-14 (Type, Paper / declaration,
+    arXiv / module, Ref / file, Slogan, LaTeX / Lean); either side can be the
+    formal one. The header repeats column names, so read by position.
+    """
+    pairs = []
+    with open(path, encoding="utf-8", newline="") as fh:
+        rows = list(csv.reader(fh))
+    for row in rows[1:]:
+        if len(row) < 15:
+            continue
+        sides = {row[3].strip(): row[8].strip(), row[9].strip(): row[14].strip()}
+        informal, formal = sides.get("Informal", ""), sides.get("Formal", "")
+        if informal and formal:
+            pairs.append({"informal": informal, "formal": formal})
+    return pairs
+
+
+def eval_pairs(model, pairs: List[Dict[str, str]], wrap_q: bool,
+               batch_size: int, device: Optional[str]) -> Dict[str, Any]:
+    """Match each informal statement to its formal one among all formal statements."""
+    if not pairs:
+        return {}
+    informal = [wrap_query(p["informal"], RETRIEVAL_INSTRUCTION) if wrap_q else p["informal"]
+                for p in pairs]
+    enc = dict(batch_size=batch_size, convert_to_numpy=True, normalize_embeddings=True,
+               show_progress_bar=False, device=device)
+    q = np.asarray(model.encode(informal, **enc), dtype=np.float32)
+    d = np.asarray(model.encode([p["formal"] for p in pairs], **enc), dtype=np.float32)
+    sim = q @ d.T
+    # rank of the true pair (diagonal) in each row, and in each column
+    rank_i2f = (sim > np.diag(sim)[:, None]).sum(axis=1)
+    rank_f2i = (sim > np.diag(sim)[None, :]).sum(axis=0)
+    return {
+        "pairs": len(pairs),
+        "informal_to_formal_acc@1": float(np.mean(rank_i2f == 0)),
+        "informal_to_formal_mrr": float(np.mean(1.0 / (rank_i2f + 1))),
+        "formal_to_informal_acc@1": float(np.mean(rank_f2i == 0)),
+    }
 
 
 def main() -> None:
@@ -178,6 +255,11 @@ def main() -> None:
     ap.add_argument("--device", default=None)
     ap.add_argument("--wrap_query", action="store_true",
                     help="prefix queries with the instruction (recommended for Qwen3)")
+    ap.add_argument("--plain_query_frac", type=float, default=0.0,
+                    help="with --wrap_query, fraction of training queries left without the "
+                         "instruction, so plain statement-to-statement similarity is trained too")
+    ap.add_argument("--pairs_csv", default=None,
+                    help="expert-review sheet of informal/formal pairs to evaluate pairing on")
 
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--epochs", type=int, default=3)
@@ -223,21 +305,39 @@ def main() -> None:
         ret_train, ret_dev = group_split(pairs, dev_frac=args.retention_dev_frac, seed=args.seed)
         print(f"Retention train={len(ret_train)} dev={len(ret_dev)} (grouped by module_name)")
 
+    if not 0.0 <= args.plain_query_frac <= 1.0:
+        raise ValueError("--plain_query_frac must be between 0 and 1")
+    expert_pairs = load_pairs_csv(args.pairs_csv) if args.pairs_csv else []
+    if args.pairs_csv:
+        print(f"Expert-review pairs: {len(expert_pairs)} from {args.pairs_csv}")
+
     print("=== Load base model ===")
     model = load_st_model(args.model_name, args.device, args.max_seq_len)
 
+    # Keys without a suffix use the instruction (when --wrap_query), as before;
+    # "_plain" keys embed the query side bare, the way the benchmark does.
+    modes = [("", True), ("_plain", False)] if args.wrap_query else [("", False)]
+
     def evaluate(tag: str, m) -> Dict[str, Any]:
-        out: Dict[str, Any] = {"perturbation": eval_perturbations(
-            m, dev_records, args.wrap_query, args.eval_batch_size, args.device)}
-        print_perturbation_metrics(tag, out["perturbation"])
-        if ret_dev:
-            out["retrieval"] = eval_retrieval_full_corpus(
-                model=m, train_pairs=ret_train, dev_pairs=ret_dev,
-                instruction=RETRIEVAL_INSTRUCTION, wrap_q=args.wrap_query, wrap_d=False,
-                doc_prefix="Document", k=args.k_eval, batch_size=args.eval_batch_size,
-                device=args.device)
-            print(f"{tag} NL->Lean retrieval: " + ", ".join(
-                f"{k}={v:.4f}" for k, v in out["retrieval"].items()))
+        out: Dict[str, Any] = {}
+        for suffix, wrap in modes:
+            label = f"{tag}{' (no instruction)' if suffix else ''}"
+            out["perturbation" + suffix] = eval_perturbations(
+                m, dev_records, wrap, args.eval_batch_size, args.device)
+            print_perturbation_metrics(label, out["perturbation" + suffix])
+            if ret_dev:
+                out["retrieval" + suffix] = eval_retrieval_full_corpus(
+                    model=m, train_pairs=ret_train, dev_pairs=ret_dev,
+                    instruction=RETRIEVAL_INSTRUCTION, wrap_q=wrap, wrap_d=False,
+                    doc_prefix="Document", k=args.k_eval, batch_size=args.eval_batch_size,
+                    device=args.device)
+                print(f"{label} NL->Lean retrieval: " + ", ".join(
+                    f"{k}={v:.4f}" for k, v in out["retrieval" + suffix].items()))
+            if expert_pairs:
+                out["pairs" + suffix] = eval_pairs(
+                    m, expert_pairs, wrap, args.eval_batch_size, args.device)
+                print(f"{label} expert-review pairing: " + ", ".join(
+                    f"{k}={v:.4f}" for k, v in out["pairs" + suffix].items() if k != "pairs"))
         return out
 
     print("=== Baseline eval ===")
@@ -246,13 +346,18 @@ def main() -> None:
     print("=== Build training objectives ===")
     loss = (losses.CachedMultipleNegativesRankingLoss(model=model, mini_batch_size=args.mini_batch_size)
             if args.loss == "cached" else losses.MultipleNegativesRankingLoss(model=model))
-    pert_loader = DataLoader(PerturbationDataset(train_records, args.n_hard_negs, args.wrap_query),
+    pert_loader = DataLoader(PerturbationDataset(train_records, args.n_hard_negs, args.wrap_query,
+                                                 args.plain_query_frac),
                              batch_size=args.batch_size, shuffle=True, drop_last=True)
     objectives = [(pert_loader, loss)]
-    print(f"[training] perturbation loader: {len(pert_loader)} batches/epoch")
+    print(f"[training] perturbation loader: {len(pert_loader)} batches/epoch"
+          + (f", {args.plain_query_frac:.0%} of queries without the instruction"
+             if args.wrap_query and args.plain_query_frac else ""))
     if ret_train:
+        # Drawn once per pair (seeded above), not per epoch: the loader holds fixed examples.
         ret_examples = [InputExample(texts=[
-            wrap_query(p.q, RETRIEVAL_INSTRUCTION) if args.wrap_query else p.q, p.d])
+            wrap_query(p.q, RETRIEVAL_INSTRUCTION)
+            if args.wrap_query and random.random() >= args.plain_query_frac else p.q, p.d])
             for p in ret_train]
         ret_loader = DataLoader(ret_examples, batch_size=args.batch_size, shuffle=True, drop_last=True)
         objectives.append((ret_loader, loss))
@@ -287,7 +392,8 @@ def main() -> None:
             "finetuned": finetuned,
             "config": vars(args),
             "counts": {"train_anchors": len(train_records), "dev_anchors": len(dev_records),
-                       "retention_train": len(ret_train), "retention_dev": len(ret_dev)},
+                       "retention_train": len(ret_train), "retention_dev": len(ret_dev),
+                       "expert_pairs": len(expert_pairs)},
             "train_seconds": round(train_seconds, 1),
         }, fh, indent=2, ensure_ascii=False)
     print(f"Wrote metrics: {metrics_path}")

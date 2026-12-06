@@ -22,9 +22,18 @@ up on both sides. Outputs, in ``--out`` (default ``<run>/training``):
   ``mteb_perturbation_eval.py`` before and after fine-tuning
 * ``stats.json``
 
+``--holdout PERTURBATION ...`` removes those perturbations' variants from the
+train side only; dev keeps them. Training then never sees that kind of rewrite,
+so its dev scores (``by_positive_perturbation`` / ``by_negative_perturbation``
+in the trainer's metrics) say whether the model learned the mathematics or
+only the edits it was shown. The module split is unchanged, so a held-out
+export has the same dev anchors as a normal one with the same seed.
+
 Usage::
 
     python pipeline/export_training_data.py --run data/blueprint-review
+    python pipeline/export_training_data.py --run data/mathlib-20k \\
+        --out data/mathlib-20k/training-holdout --holdout contrapose definitional_unfold drop_hypothesis
 """
 
 from __future__ import annotations
@@ -93,6 +102,22 @@ def split_by_module(records: list[dict[str, Any]], dev_frac: float,
     return train, dev
 
 
+def apply_holdout(records: list[dict[str, Any]],
+                  holdout: set[str]) -> tuple[list[dict[str, Any]], int]:
+    """Drop held-out perturbations' variants; drop anchors left without a positive or a negative."""
+    if not holdout:
+        return records, 0
+    kept, dropped = [], 0
+    for r in records:
+        pos = [p for p in r["positives"] if p["perturbation"] not in holdout]
+        neg = [n for n in r["negatives"] if n["perturbation"] not in holdout]
+        if pos and neg:
+            kept.append({**r, "positives": pos, "negatives": neg})
+        else:
+            dropped += 1
+    return kept, dropped
+
+
 def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
     with open(path, "w", encoding="utf-8") as fh:
         for r in rows:
@@ -108,6 +133,8 @@ def main() -> int:
     ap.add_argument("--dev-frac", type=float, default=0.15,
                     help="fraction of modules (projects) held out for dev")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--holdout", nargs="*", default=[], metavar="PERTURBATION",
+                    help="perturbations kept out of train (dev keeps them)")
     args = ap.parse_args()
 
     certified = args.run / "certified.jsonl"
@@ -117,6 +144,7 @@ def main() -> int:
             if line.strip()]
     records, stats = build_records(rows)
     train, dev = split_by_module(records, args.dev_frac, args.seed)
+    train, holdout_dropped = apply_holdout(train, set(args.holdout))
 
     out = args.out or args.run / "training"
     out.mkdir(parents=True, exist_ok=True)
@@ -135,6 +163,9 @@ def main() -> int:
         }
 
     report = {"train": summary(train), "dev": summary(dev), **stats}
+    if args.holdout:
+        report["holdout"] = {"perturbations": sorted(args.holdout),
+                             "train_anchors_dropped": holdout_dropped}
     (out / "stats.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
     print(f"wrote {out}/train.jsonl, dev.jsonl, dev_certified.jsonl")

@@ -385,3 +385,29 @@ def test_rekey_mathlib_run(tmp_path: Path) -> None:
     with mock.patch("sys.argv", ["rekey", "--run", str(run)]):
         assert rekey.main() == 0
     assert "B.uni" in (run / "anchors.jsonl").read_text(encoding="utf-8")
+
+
+class TestHoldout:
+    export = _load("export_training_data")
+
+    def record(self, sid: str, pos: list[str], neg: list[str]) -> dict:
+        return {"source_id": sid, "module": "M", "anchor": "A",
+                "positives": [{"text": f"{sid}-{p}", "perturbation": p} for p in pos],
+                "negatives": [{"text": f"{sid}-{n}", "perturbation": n, "class": "graded"}
+                              for n in neg]}
+
+    def test_held_out_variants_leave_train(self) -> None:
+        records = [
+            self.record("a", ["contrapose", "premise_permute"], ["negate", "drop_hypothesis"]),
+            self.record("b", ["contrapose"], ["negate"]),          # loses its only positive
+            self.record("c", ["uncurry"], ["drop_hypothesis"]),    # loses its only negative
+        ]
+        kept, dropped = self.export.apply_holdout(records, {"contrapose", "drop_hypothesis"})
+        assert dropped == 2 and [r["source_id"] for r in kept] == ["a"]
+        assert [p["perturbation"] for p in kept[0]["positives"]] == ["premise_permute"]
+        assert [n["perturbation"] for n in kept[0]["negatives"]] == ["negate"]
+        assert len(records[0]["positives"]) == 2  # input untouched
+
+    def test_no_holdout_is_a_no_op(self) -> None:
+        records = [self.record("a", ["contrapose"], ["negate"])]
+        assert self.export.apply_holdout(records, set()) == (records, 0)
