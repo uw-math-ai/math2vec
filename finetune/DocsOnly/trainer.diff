@@ -1,0 +1,97 @@
+diff --git a/finetune/train_qwen_mnrl_multiview_v3_tg.py b/finetune/DocsOnly/train_qwen_mnrl_multiview_v3_tg_docsonly.py
+index a5e7831..fd563b4 100644
+--- a/finetune/train_qwen_mnrl_multiview_v3_tg.py
++++ b/finetune/DocsOnly/train_qwen_mnrl_multiview_v3_tg_docsonly.py
+@@ -864,6 +864,14 @@ def main() -> None:
+     ap.add_argument("--extra_train_jsonl", type=str, default=None,
+                     help="Concept JSONL added to TRAINING ONLY after the train/dev split "
+                          "(e.g. TheoremGraph). Dev set and eval corpus stay unchanged.")
++    # [docsonly] Train on the EXTRA file's English only (see finetune/DocsOnly/RUNBOOK.md).
++    ap.add_argument("--drop_base_train", action="store_true",
++                    help="After the split and the EXTRA merge, train only on concepts that "
++                         "carry English from the EXTRA file, with only that English as NL "
++                         "views. Base NL never enters training. Split/eval unchanged.")
++    ap.add_argument("--build_only", action="store_true",
++                    help="Build split + training set, print identity/[extra]/[docsonly], "
++                         "exit before loading the model (CPU, login node).")
+ 
+     # Model
+     ap.add_argument("--model_name", type=str, default="Qwen/Qwen3-Embedding-8B")
+@@ -948,6 +956,10 @@ def main() -> None:
+     # original train_records + dev_records; training uses fit_records.
+     extra_stats: Dict[str, int] = {}
+     extra_new: List[ConceptRecord] = []
++    # [docsonly] base NL view count per train concept, taken BEFORE the merge
++    # appends EXTRA views, so the appended (EXTRA-file) views can be told apart.
++    # Keyed by record identity: concept_id is not unique in MathlibViews.jsonl.
++    n_base_nl = {id(r): len(r.nl_views) for r in train_records}
+     if args.extra_train_jsonl:
+         print(f"=== Load extra training-only concepts: {args.extra_train_jsonl} ===")
+         extra = load_concepts(dataset_name=None, split=args.split, max_rows=None,
+@@ -958,7 +970,57 @@ def main() -> None:
+     print(f"Concepts used for training: {len(fit_records)} "
+           f"(base train {len(train_records)} + extra {len(extra_new)})")
+ 
+-    train_records_with_hn = [r for r in train_records if len(r.nl_hard_negs) >= args.n_hard_negs]
++    docsonly_stats: Dict[str, int] = {}
++    if args.drop_base_train:
++        # [docsonly] Keep only concepts carrying EXTRA-file English, with ONLY that
++        # English as NL views. Lean views are kept as they are, so the pairing in
++        # MultiViewBaseDataset is unchanged. Copies, so train_records (eval) is untouched.
++        if not args.extra_train_jsonl:
++            raise SystemExit("--drop_base_train needs --extra_train_jsonl")
++        import dataclasses
++        kept: List[ConceptRecord] = []
++        dropped_base_only = 0
++        for r in train_records:
++            extra_views = r.nl_views[n_base_nl[id(r)]:]
++            if extra_views:
++                kept.append(dataclasses.replace(r, nl_views=list(extra_views), nl_hard_negs=[]))
++            else:
++                dropped_base_only += 1
++        kept += [dataclasses.replace(r, nl_hard_negs=[]) for r in extra_new]
++        # Fail loudly if any base English string (train or dev) is a training NL view.
++        # (a set is a hash set: every base nl_informal/rephrasing/other NL string)
++        base_nl = {v for rr in (train_records, dev_records) for r in rr
++                   for v in r.nl_views[:n_base_nl.get(id(r), len(r.nl_views))]}
++        leaked = sum(1 for r in kept for v in r.nl_views if v in base_nl)
++        fit_records = kept
++        n_pairs = sum(1 for r in fit_records if len(r.nl_views) + len(r.lean_views) >= 2)
++        docsonly_stats = {"train_concepts": len(fit_records), "train_pairs": n_pairs,
++                          "base_anchor_strings_in_train": leaked,
++                          "dropped_base_only_concepts": dropped_base_only}
++        print("[docsonly] " + " ".join(f"{k}={v}" for k, v in docsonly_stats.items()))
++        steps = (n_pairs // args.batch_size) * args.epochs
++        print(f"[docsonly] steps_per_epoch={n_pairs // args.batch_size} total_steps={steps} "
++              f"warmup_steps={args.warmup_steps} warmup_frac={args.warmup_steps / max(1, steps):.3f} "
++              f"nl_views={sum(len(r.nl_views) for r in fit_records)}")
++        if leaked:
++            raise SystemExit(f"FATAL: {leaked} base English strings are training NL views")
++
++    if args.build_only:
++        # Mirrors eval_retrieval (NL -> lean_signature): corpus is a list, one doc per record.
++        corpus = [r.concept_id for r in train_records + dev_records
++                  if r.views_by_name.get("lean_signature")]
++        corpus_ids = set(corpus)
++        n_dev_used = sum(1 for r in dev_records
++                         if r.views_by_name.get("nl_informal") and r.concept_id in corpus_ids)
++        print(f"[identity] concepts_total={len(records)} train={len(train_records)} "
++              f"dev={len(dev_records)} n_dev_used={n_dev_used} corpus_size={len(corpus)}")
++        print("[build_only] done, exiting before model load")
++        return
++
++    if args.drop_base_train:
++        train_records_with_hn = [r for r in fit_records if len(r.nl_hard_negs) >= args.n_hard_negs]
++    else:
++        train_records_with_hn = [r for r in train_records if len(r.nl_hard_negs) >= args.n_hard_negs]
+     print(f"Train concepts with >= {args.n_hard_negs} NL hard negatives: {len(train_records_with_hn)}")
+ 
+     if not train_records or not dev_records:
+@@ -1238,6 +1300,7 @@ def main() -> None:
+                     "train_with_hn": len(train_records_with_hn),
+                     "fit_records": len(fit_records),
+                     "extra_train": extra_stats,
++                    "docsonly": docsonly_stats,
+                     "base_dataset_size": len(base_dataset),
+                     "hn_dataset_size": len(hn_dataset) if hn_dataset is not None else 0,
+                 },
