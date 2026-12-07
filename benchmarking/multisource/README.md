@@ -20,6 +20,7 @@ Model (on Tillicum): `checkpoints/cached_mnrl_multisource_qwen8b_r200k_ep2` (304
 | `precache_datasets.py`, `check_offline.py` | Pre-download HF datasets on the login node; check that compute nodes can run offline |
 | `plot_loss.py` | Loss / lr plot from the newest checkpoint's `trainer_state.json` |
 | `loss/` | Loss chart and the binned loss data behind it (see "Training loss") |
+| `eval/` | General benchmark + EVI for any set of checkpoints (see "Running the benchmarks") |
 
 Setup steps (data files, holdout build, dry run) are in the header of
 `run_cached_mnrl_multisource.slurm`. Always check the mix first with `--dry_run`.
@@ -84,6 +85,29 @@ Data: `loss/multisource_loss_2k_bins.csv`, `loss/baseonly_loss_1k_bins.csv`
   before the model learns MELD's near-miss distinctions. Multisource's near-zero loss coexists with
   the worst MELD score of the fine-tuned models. Use MELD and dev retrieval, not training loss, to
   compare runs.
+
+## Running the benchmarks
+
+`eval/run_eval.slurm` scores several models in one job (defaults: stock, multisource, base-only,
+paper arm, docstrings-only; missing checkpoints are skipped). Run it from the directory that holds
+`checkpoints/`, with `REPO` pointing at a math2vec clone:
+
+```bash
+sbatch --export=ALL,REPO=/gpfs/scrubbed/$USER/math2vec $REPO/benchmarking/multisource/eval/run_eval.slurm
+# subset:  --export=ALL,REPO=...,SUITES="evi",MODELS="ms=checkpoints/cached_mnrl_multisource_qwen8b_r200k_ep2"
+```
+
+- **General benchmark** (`eval/general_bench.py`): `benchmarking/src/main.py`'s task (blueprints
+  LaTeX -> Lean, 4,378 pairs) through the repo's own `data` / `encoder` / `pairing` / `evaluation` code;
+  `main_py_pct_correct` is exactly the number `main.py` prints. Extra columns from the same embeddings:
+  `top1_dedup` (blueprints.json has 688 duplicate Lean strings, which index matching always scores
+  wrong), R@5/10, MRR, mean rank, each with raw queries (as `main.py`) and with the training instruction.
+- **EVI** (`eval/evi_bench.py`, data in `eval/evi_data/`): does a premise embed closer to a statement
+  *equivalent* to it than to one it only *implies*? `prefers_equivalent` (0.5 = chance), on all items
+  and on held-out equivalents, for the original and the decoy-checked file. Queries are `bare`
+  (premise) or `context` (`binders : premise`); candidates have no binders. Standalone port of
+  `run_evi` from the MEGenerator pipeline's `bench_suite.py`, verified to give identical output.
+  `python eval/evi_table.py results/evi` prints the table.
 
 ## Recommendation
 
