@@ -1,0 +1,7 @@
+# label<TAB>checkpoint dir or Hugging Face id     (one model per array task; '#' lines are skipped)
+mv3_full_finelean	/gpfs/scrubbed/arnjain1/math2vec/finetune/checkpoints/mv3_full_finelean_544993
+qwen3_emb_8b	Qwen/Qwen3-Embedding-8B
+mathleap_qwen_8b	uw-math-ai/MathLeap-Qwen-8B
+mathleap_octen_8b	uw-math-ai/MathLeap-Octen-8B
+qwen3_emb_4b	Qwen/Qwen3-Embedding-4B
+# kalm_gemma3_12b	tencent/KaLM-Embedding-Gemma3-12B-2511

@@ -147,6 +147,9 @@ def load_st_model(
             model_kwargs={"torch_dtype": "auto"},
         )
     m.max_seq_length = max_seq_len
+    if str(m.device).startswith("cuda"):
+        m.bfloat16()
+    print(f"[dtype] {next(m.parameters()).dtype}")
     return m
 
 
