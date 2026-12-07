@@ -221,3 +221,8 @@ perturbations/data/mathlib-*/review.md
 perturbations/data/mathlib-*/certified.jsonl
 perturbations/data/mathlib-*/.rekeyed_v2
 perturbations/wiggle-*.out
+perturbations/data/mathlib-*/training*/train.jsonl
+perturbations/data/mathlib-*/training*/dev.jsonl
+perturbations/data/mathlib-*/training*/dev_certified.jsonl
+# Lean server scratch files left behind when a job is killed
+perturbations/_wiggle_*.lean
