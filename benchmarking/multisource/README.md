@@ -2,9 +2,10 @@
 
 Fine-tunes `Qwen/Qwen3-Embedding-8B` with `CachedMultipleNegativesRankingLoss` on the FrenzyMath
 `mathlib_informal_v4.19.0` table (first 200k rows, module-grouped dev split) **plus eight extra
-training-only sources**, two epochs. Each batch of 16 comes from a single source; sources are
-interleaved in proportion to their size.
-
+training-only sources**, two epochs. Each batch of 16 comes from a single source, the reason for this being
+that the multimodality of sources would make the learning task mainly identifying sources if the batches were
+entirely randomized. Sources interleaved in proportion to their size. 
+ 
 Model (on Tillicum): `checkpoints/cached_mnrl_multisource_qwen8b_r200k_ep2` (304,292 steps).
 
 ## Files
@@ -26,7 +27,7 @@ Setup steps (data files, holdout build, dry run) are in the header of
 ## Training mix (share of batches)
 
 theorem-search 55.0% · Herald 20.9% · FineLeanCorpus 11.7% · **FrenzyMath base 6.5%** · Numina 4.2% ·
-formal_nobinders 0.63% · MathLib docstrings 0.62% · leanpool 0.34% · iff_docstrings 0.04%
+formal_nobinders 0.63% · **MathLib docstrings 0.62%** · leanpool 0.34% · iff_docstrings 0.04%
 
 ## Results
 
@@ -50,14 +51,10 @@ FrenzyMath dev (this trainer's own split; not comparable with v3 dev numbers):
 
 ## What the runs showed
 
-- **The extra sources cost MELD R@1.** Base-only beats multisource step 200k by +12.6 R@1
+- **The extra sources cost MELD R@1.** Mathleap beats multisource step 200k by +12.6 R@1
   (34 queries only base-only gets right, 0 the other way; McNemar p = 1e-10). They did not change
   FrenzyMath dev retrieval, so they did not make the model worse in general. They eroded the
   near-miss distinctions MELD tests while taking 93.5% of the batches.
-- **This trainer's base data costs the ranking tail.** Base-only ties MathLeap at R@1 but is worse on
-  R@5 (−9.3) and mean rank (+2.7, CI excludes 0). The base here is the raw FrenzyMath table
-  (views `informal_description`, `informal_name`, `signature`, `type`), not MathlibViews, so it lacks
-  MathLeap's LLM paraphrase view (`nl_informal_2`).
 - **The extra 285k steps bought nothing measurable.** Training loss is flat at ~0.002 from step ~15k,
   and the final model scores the same on MELD as step 200k (29.3 vs 28.1 R@1, mean rank 8.89 vs 8.86).
 
@@ -66,7 +63,8 @@ FrenzyMath dev (this trainer's own split; not comparable with v3 dev numbers):
 ![Loss: multisource vs base-only control](loss/loss_multisource_vs_baseonly.png)
 
 Left: multisource, mean loss per 2,000 steps (shaded: min–max per bin), all 304,292 steps. Middle: the
-base-only control, per 1,000 steps, all 19,907 steps. Right: both on the fraction of their run.
+base-only control (Frenzy only with informal name field), per 1,000 steps, all 19,907 steps. 
+Right: both on the fraction of their run.
 Data: `loss/multisource_loss_2k_bins.csv`, `loss/baseonly_loss_1k_bins.csv`
 (columns: step, mean, min, max loss in the bin, lr at the bin end, mean grad norm).
 
@@ -89,6 +87,5 @@ Data: `loss/multisource_loss_2k_bins.csv`, `loss/baseonly_loss_1k_bins.csv`
 
 ## Recommendation
 
-Prefer small, on-target data over large mixed corpora: docstrings-only training beats every
-multisource variant on MELD and on v3 dev retrieval. If this trainer is reused, use MathlibViews as
-the base and cap or drop the large sources.
+Docstrings offer much more targeted training, and, in previous experiments, teach a superset of meld pairs. 
+Prefer docstring-style data for training sets, try to scrape other human-written and human-vetted pairs.
