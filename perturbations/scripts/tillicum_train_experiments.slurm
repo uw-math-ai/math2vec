@@ -144,6 +144,9 @@ EOF
 )"
 
 echo; echo "══ train  base=$BASE_PATH"
+# No mid-training checkpoints: each holds the optimizer state (tens of GB for
+# the 8B model) and two of them at once filled the project quota.
+rm -rf "$CKPT/steps"
 mkdir -p "$CKPT"
 (cd "$FINETUNE_DIR" && python -u train_perturbation_mnrl.py \
     --train_jsonl "$PROJECT_ROOT/$DATA/train.jsonl" \
@@ -156,7 +159,7 @@ mkdir -p "$CKPT"
     --retention_rows "$RETAIN" \
     --epochs 1 \
     --output_dir "$CKPT" \
-    --checkpoint_dir "$CKPT/steps" \
+    --checkpoint_dir "" \
     "${EXTRA[@]}" \
     "${TRAIN_ARGS[@]}")
 

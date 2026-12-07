@@ -250,7 +250,9 @@ def main() -> None:
     ap.add_argument("--model_name", default="Qwen/Qwen3-Embedding-8B",
                     help="HF model ID or local path")
     ap.add_argument("--output_dir", default="checkpoints/perturbation_mnrl")
-    ap.add_argument("--checkpoint_dir", default="checkpoints/ckpt_perturbation_mnrl")
+    ap.add_argument("--checkpoint_dir", default="checkpoints/ckpt_perturbation_mnrl",
+                    help="mid-training checkpoints, optimizer state included (several times "
+                         "the model's size); pass '' for none")
     ap.add_argument("--checkpoint_save_steps", type=int, default=2000)
     ap.add_argument("--device", default=None)
     ap.add_argument("--wrap_query", action="store_true",
@@ -283,7 +285,8 @@ def main() -> None:
     args = ap.parse_args()
 
     os.makedirs(args.output_dir, exist_ok=True)
-    os.makedirs(args.checkpoint_dir, exist_ok=True)
+    if args.checkpoint_dir:
+        os.makedirs(args.checkpoint_dir, exist_ok=True)
     set_seed(args.seed)
 
     print("=== Load perturbation data ===")
@@ -376,7 +379,9 @@ def main() -> None:
         optimizer_params={"lr": args.lr},
         output_path=args.output_dir,
         show_progress_bar=True,
-        checkpoint_path=args.checkpoint_dir,
+        # The trainer also checkpoints at the last step, so any checkpoint_path
+        # writes the full optimizer state at least once (tens of GB for an 8B model).
+        checkpoint_path=args.checkpoint_dir or None,
         checkpoint_save_steps=args.checkpoint_save_steps,
     )
     train_seconds = time.time() - t0
