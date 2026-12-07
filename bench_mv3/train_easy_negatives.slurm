@@ -10,7 +10,7 @@
 #SBATCH --gpus=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=128G
-#SBATCH --time=08:00:00
+#SBATCH --time=12:00:00
 #SBATCH --array=0-1
 #SBATCH -o %x_%A_%a.out
 
@@ -35,4 +35,10 @@ cd /gpfs/scrubbed/$USER/math2vec/finetune
     --n_hard_negs 1 --hard_neg_batch_size 2 --batch_size 18 \
     --epochs 2 --warmup_steps 100 --max_seq_len 128 --wrap_query \
     --eval_batch_size 8 --pair_loss_batch_size 16 \
+    --skip_pair_type_eval --skip_pair_type_loss_eval \
     --output_dir $RUN --checkpoint_dir ${RUN}_ckpt
+
+[ -f $RUN/config.json ]
+cd /gpfs/scrubbed/$USER/math2vec
+LABEL=${MODEL}_easyneg
+MODEL=$PWD/finetune/$RUN LABEL=$LABEL bash bench_mv3/quick_bench.slurm
