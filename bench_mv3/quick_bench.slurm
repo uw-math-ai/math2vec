@@ -17,7 +17,6 @@ for field in type signature; do
     --model-name "$MODEL" --lean-field $field \
     --directions informal_to_lean,lean_to_informal \
     --query-split test --corpus-splits train,val,test \
-    --max-query-items ${N_QUERIES:-1000} --query-shuffle \
     --batch-size 16 --device cuda --dtype bfloat16 \
     --results-dir $OUT/quick/$LABEL --run-label ${LABEL}_$field
 done
