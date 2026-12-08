@@ -206,3 +206,23 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+.mcp.json
+.agentsroom/handoff-transcript-*.txt
+.agentsroom/handoff-summary-*.md
+.agentsroom/fork-context-*.txt
+.agentsroom/transfer-context-*.txt
+.agentsroom/handoff-context-*.txt
+
+# Large run outputs: copy with scp, never commit (GitHub rejects files > 100 MB)
+perturbations/data/mathlib-*/results.jsonl
+perturbations/data/mathlib-*/anchors.jsonl
+perturbations/data/mathlib-*/mathlib_anchors.jsonl
+perturbations/data/mathlib-*/review.md
+perturbations/data/mathlib-*/certified.jsonl
+perturbations/data/mathlib-*/.rekeyed_v2
+perturbations/wiggle-*.out
+perturbations/data/mathlib-*/training*/train.jsonl
+perturbations/data/mathlib-*/training*/dev.jsonl
+perturbations/data/mathlib-*/training*/dev_certified.jsonl
+# Lean server scratch files left behind when a job is killed
+perturbations/_wiggle_*.lean

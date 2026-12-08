@@ -1,0 +1,5 @@
+negative_class,pairs,equivalent_ranked_higher
+contradictory,5012,0.9735
+entailed,6689,0.241
+graded,17107,0.3781
+all,28808,0.4499

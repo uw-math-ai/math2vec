@@ -1,0 +1,34 @@
+{
+  "train": {
+    "anchors": 9425,
+    "modules": 2629,
+    "positives": 19709,
+    "negatives": 42855,
+    "negatives_by_class": {
+      "contradictory": 9450,
+      "entailed": 13260,
+      "graded": 20145
+    }
+  },
+  "dev": {
+    "anchors": 1878,
+    "modules": 464,
+    "positives": 4935,
+    "negatives": 9425,
+    "negatives_by_class": {
+      "contradictory": 1905,
+      "entailed": 2488,
+      "graded": 5032
+    }
+  },
+  "ambiguous_variants": 0,
+  "skipped_no_positive": 6667,
+  "holdout": {
+    "perturbations": [
+      "contrapose",
+      "definitional_unfold",
+      "drop_hypothesis"
+    ],
+    "train_anchors_dropped": 13
+  }
+}

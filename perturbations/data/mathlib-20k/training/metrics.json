@@ -1,0 +1,75 @@
+{
+  "baseline": {
+    "perturbation": {
+      "anchors": 1878,
+      "mrr": 0.8462371317003904,
+      "p_at_1": 0.7236421725239617,
+      "equivalent_beats_negative": {
+        "all": 0.6200534573729519,
+        "contradictory": 0.8850758180367119,
+        "entailed": 0.5592764239796681,
+        "graded": 0.5661717425615245
+      },
+      "mean_cos_equivalent": 0.8852035069900444,
+      "mean_cos_negative": 0.8717139685312064
+    },
+    "retrieval": {
+      "recall@1": 0.5424511545293073,
+      "recall@5": 0.7608728749048465,
+      "recall@10": 0.8078660238518143,
+      "mrr@10": 0.6367828042999406
+    }
+  },
+  "finetuned": {
+    "perturbation": {
+      "anchors": 1878,
+      "mrr": 0.9965388711395101,
+      "p_at_1": 0.9936102236421726,
+      "equivalent_beats_negative": {
+        "all": 0.9832858928075534,
+        "contradictory": 1.0,
+        "entailed": 0.9869935715353566,
+        "graded": 0.9769392646285147
+      },
+      "mean_cos_equivalent": 0.8580479370726399,
+      "mean_cos_negative": 0.45376369447141035
+    },
+    "retrieval": {
+      "recall@1": 0.7682821618878457,
+      "recall@5": 0.9425019030702867,
+      "recall@10": 0.9619385942654148,
+      "mrr@10": 0.8454857360350996
+    }
+  },
+  "config": {
+    "train_jsonl": "/gpfs/projects/mathai/mayidan/math2vec/perturbations/data/mathlib-20k/training/train.jsonl",
+    "dev_jsonl": "/gpfs/projects/mathai/mayidan/math2vec/perturbations/data/mathlib-20k/training/dev.jsonl",
+    "model_name": "/gpfs/projects/mathai/mayidan/cache/huggingface/hub/models--Qwen--Qwen3-Embedding-8B/snapshots/4e423935c619ae4df87b646a3ce949610c66241c",
+    "output_dir": "/gpfs/projects/mathai/mayidan/checkpoints/mathlib_partial",
+    "checkpoint_dir": "/gpfs/projects/mathai/mayidan/checkpoints/mathlib_partial/steps",
+    "checkpoint_save_steps": 2000,
+    "device": "cuda",
+    "wrap_query": true,
+    "seed": 42,
+    "epochs": 1,
+    "batch_size": 16,
+    "n_hard_negs": 3,
+    "max_seq_len": 256,
+    "lr": 2e-05,
+    "warmup_steps": 100,
+    "loss": "cached",
+    "mini_batch_size": 8,
+    "retention_dataset": "FrenzyMath/mathlib_informal_v4.19.0",
+    "retention_rows": 200000,
+    "retention_dev_frac": 0.1,
+    "k_eval": 10,
+    "eval_batch_size": 32
+  },
+  "counts": {
+    "train_anchors": 9438,
+    "dev_anchors": 1878,
+    "retention_train": 178267,
+    "retention_dev": 19705
+  },
+  "train_seconds": 5229.1
+}

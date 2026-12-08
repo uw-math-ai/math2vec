@@ -1,0 +1,26 @@
+{
+  "train": {
+    "anchors": 9438,
+    "modules": 2631,
+    "positives": 24661,
+    "negatives": 47949,
+    "negatives_by_class": {
+      "contradictory": 9479,
+      "entailed": 13260,
+      "graded": 25210
+    }
+  },
+  "dev": {
+    "anchors": 1878,
+    "modules": 464,
+    "positives": 4935,
+    "negatives": 9425,
+    "negatives_by_class": {
+      "contradictory": 1905,
+      "entailed": 2488,
+      "graded": 5032
+    }
+  },
+  "ambiguous_variants": 0,
+  "skipped_no_positive": 6667
+}
