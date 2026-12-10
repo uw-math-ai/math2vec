@@ -206,3 +206,5 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+bench_mv3/best_model.txt
+bench_mv3/docsdefs_intmix_model.txt

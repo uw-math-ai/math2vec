@@ -56,3 +56,34 @@ bash bench_mv3/submit_mathleap_finelean.sh          # 2 training jobs (~18 h eac
 Same recipe as `mv3_full_finelean` (MathlibViews train split + FineLeanCorpus.v3, 2 epochs, seed-42 dev split),
 starting from `uw-math-ai/MathLeap-Qwen-8B` and `uw-math-ai/MathLeap-Octen-8B`. Each benchmark job starts only if
 its training job succeeds, runs every benchmark, and rewrites `results_all.json`.
+
+## Docs+Defs on the intermediate negatives
+
+Docs+Defs is MathlibDocs2 Arm 1 (run `mv3_qwen8b_docs2_ep2`, PR #25), the best MELD model so far
+(54.4 R@1; it beats every other model head-to-head). Its weights are not on GitHub or Hugging Face,
+only on Tillicum scratch (`mathlib-ft/checkpoints/mv3_qwen8b_docs2_ep2` under whoever trained it).
+
+From `/gpfs/scrubbed/$USER/math2vec`, on a login node:
+
+```bash
+DRY=1 bash bench_mv3/submit_docsdefs_intmix.sh                     # scan only: table of every checkpoint found
+bash bench_mv3/submit_docsdefs_intmix.sh                           # scan /gpfs/scrubbed/math-ai, then submit training
+bash bench_mv3/submit_docsdefs_intmix.sh --roots /gpfs/scrubbed/math-ai /gpfs/scrubbed/<user>   # other places
+bash bench_mv3/submit_docsdefs_intmix.sh --pick /path/to/mv3_qwen8b_docs2_ep2                    # skip the search
+REBUILD=1 bash bench_mv3/submit_docsdefs_intmix.sh                 # not found: retrain Docs+Defs first (~8 GPU-h), then intmix
+```
+
+- `find_best_model.py` (stdlib only) lists every finished SentenceTransformer directory under the roots
+  with its weight completeness, dev R@1 from `metrics.json`, and MELD R@1 from any `meld_eval.py`
+  result it finds. It picks the newest complete directory named exactly `mv3_qwen8b_docs2_ep2` (else its `_rebuild`; never an `_intmix` output)
+  (`--prefer ''` or `--fallback_meld` rank by MELD R@1 instead) and writes it to `bench_mv3/best_model.txt`.
+- `train_intermediate_docsdefs.slurm` continue-trains that checkpoint on
+  `finetune/data/intermediate_mix_1500_15000.v3.jsonl` with the same recipe as the MathLeap intmix runs
+  (1260 steps, 2 epochs), saves to `finetune/checkpoints/<name>_intmix_<jobid>`, then runs `quick_bench`.
+- `rebuild_docsdefs.slurm` is the fallback: PR #25's recipe from stock Qwen3-Embedding-8B with
+  `extra_arm1_a1_defs_summaries.jsonl` (copied out of the `mathlibdocs2-experiment` branch and sha256-checked).
+  This trainer casts to bfloat16, so MELD-score the rebuild before treating it as Docs+Defs.
+
+The intmix run is only better than Docs+Defs if MELD says so: score both with `meld_eval.py` /
+`meld_compare.py` (MELD harness on `mathlibdocs2-experiment`), e.g.
+`--models docsdefs=<Docs+Defs path> docsdefs_intmix=$(cat bench_mv3/docsdefs_intmix_model.txt)`.
