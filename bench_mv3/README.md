@@ -75,7 +75,7 @@ REBUILD=1 bash bench_mv3/submit_docsdefs_intmix.sh                 # not found: 
 
 - `find_best_model.py` (stdlib only) lists every finished SentenceTransformer directory under the roots
   with its weight completeness, dev R@1 from `metrics.json`, and MELD R@1 from any `meld_eval.py`
-  result it finds. It picks the newest complete directory named `mv3_qwen8b_docs2_ep2`
+  result it finds. It picks the newest complete directory named exactly `mv3_qwen8b_docs2_ep2` (else its `_rebuild`; never an `_intmix` output)
   (`--prefer ''` or `--fallback_meld` rank by MELD R@1 instead) and writes it to `bench_mv3/best_model.txt`.
 - `train_intermediate_docsdefs.slurm` continue-trains that checkpoint on
   `finetune/data/intermediate_mix_1500_15000.v3.jsonl` with the same recipe as the MathLeap intmix runs

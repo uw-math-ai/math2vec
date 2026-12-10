@@ -29,11 +29,10 @@ want=$(git show FETCH_HEAD:dataset/MathlibDocs2/SHA256SUMS | awk -v f=$ARM1 '$2=
 got=$(sha256sum finetune/data/$ARM1 | awk '{print $1}')
 [ "$want" = "$got" ] || { echo "sha256 mismatch for $ARM1"; exit 1; }
 [ -s finetune/data/MathlibViews.jsonl ] || { echo "finetune/data/MathlibViews.jsonl missing"; exit 1; }
+if [ -n "${DRY:-}" ]; then echo "DRY=1: arm-1 data checked; not downloading weights or submitting"; exit 0; fi
 # The compute nodes are offline: the stock model must already be in the HF cache.
 HF_HOME=/gpfs/scrubbed/$USER/hf_cache /gpfs/scrubbed/$USER/conda-envs/mathlib-ft/bin/python -c \
   "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen3-Embedding-8B')"
-
-if [ -n "${DRY:-}" ]; then echo "DRY=1: data ready, not submitting"; exit 0; fi
 jid=$(sbatch --parsable bench_mv3/rebuild_docsdefs.slurm)
 echo "rebuild job: $jid"
 sbatch --dependency=afterok:$jid \

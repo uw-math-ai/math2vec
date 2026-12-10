@@ -39,7 +39,9 @@ from pathlib import Path
 
 PRIMARY_MELD = "wrap=instruct|corpus=full|direction=fwd"
 DEFAULT_ROOTS = ["/gpfs/scrubbed/math-ai"]
-DEFAULT_PREFER = r"mv3_qwen8b_docs2_ep2"           # MathlibDocs2 Arm 1 = "Docs+Defs"
+# MathlibDocs2 Arm 1 = "Docs+Defs", or its rebuild. Anchored so that continue-trained
+# outputs such as mv3_qwen8b_docs2_ep2_intmix_<jobid> are never picked as the start model.
+DEFAULT_PREFER = r"^mv3_qwen8b_docs2_ep2(_rebuild)?$"
 SKIP_DIRS = {".git", "hf_cache", "conda-envs", "envs", "__pycache__", "_src", "tmp",
              "node_modules", "datasets", "hub", "wandb", ".cache"}
 STEP_CKPT = re.compile(r"^(checkpoint-\d+|ckpt_.*|.*_ckpt)$")
@@ -230,10 +232,11 @@ def main() -> int:
         if args.prefer:
             pref = [m for m in ok if re.search(args.prefer, m["name"])]
             if pref:
-                best = max(pref, key=lambda m: m["mtime"])
+                # The original run beats a rebuild; among equals take the newest.
+                best = max(pref, key=lambda m: (not m["name"].endswith("_rebuild"), m["mtime"]))
                 chosen, why = best["path"], f"name matches --prefer '{args.prefer}'"
                 if len(pref) > 1:
-                    print(f"\n[note] {len(pref)} dirs match --prefer; took the newest. Others:")
+                    print(f"\n[note] {len(pref)} dirs match --prefer; took the original over a rebuild, then the newest. Others:")
                     for m in pref:
                         if m is not best:
                             print(f"         {m['path']}")
